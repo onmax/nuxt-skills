@@ -10,6 +10,10 @@ on:
       name:
         type: string
         description: Run name
+      verify_only:
+        type: boolean
+        description: Check model access without starting the agent
+        default: false
 
 permissions:
   contents: read
@@ -18,7 +22,7 @@ jobs:
   pullfrog:
     runs-on: ubuntu-latest
     env:
-      OPENAI_COMPATIBLE_BASE_URL: https://ai.onmax.me/v1
+      OPENAI_COMPATIBLE_BASE_URL: https://actions-ai.onmax.me/v1
       OPENAI_COMPATIBLE_MODEL: ${{ vars.PULLFROG_MODEL }}(${{ vars.PULLFROG_EFFORT }})
     permissions:
       id-token: write
@@ -28,31 +32,38 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
+      - name: Connect to Teleproxy
+        id: teleproxy
+        shell: bash
+        env:
+          WORKSPACE_ID: ${{ vars.TELEPROXY_WORKSPACE_ID }}
+        run: |
+          set -euo pipefail
+          [[ "$WORKSPACE_ID" =~ ^ws_[a-z0-9]+$ ]]
+          url="https://everyplace.dev/api/teleproxy/v1/actions-token/$WORKSPACE_ID"
+          jwt=$(curl -fsSG -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" --data-urlencode "audience=$url" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er .value)
+          token=$(curl -fsS -X POST -H "Authorization: Bearer $jwt" "$url" | jq -er .token)
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
       - name: Verify CLIProxy completion
         env:
-          OPENAI_COMPATIBLE_API_KEY: ${{ secrets.CLIPROXY_API_KEY }}
-          CF_ACCESS_CLIENT_ID: ${{ secrets.CLIPROXY_CF_ACCESS_CLIENT_ID }}
-          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CLIPROXY_CF_ACCESS_CLIENT_SECRET }}
+          OPENAI_COMPATIBLE_API_KEY: ${{ steps.teleproxy.outputs.token }}
         run: |
           response=$(curl --fail --silent --show-error --max-time 45 \
             --header "Authorization: Bearer $OPENAI_COMPATIBLE_API_KEY" \
-            --header "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
-            --header "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
             --header 'Content-Type: application/json' \
             --data "$(jq -nc --arg model "$OPENAI_COMPATIBLE_MODEL" \
               '{model: $model, messages: [{role: "user", content: "Reply with exactly PROXY_OK."}], max_tokens: 32, stream: false}')" \
             "$OPENAI_COMPATIBLE_BASE_URL/chat/completions")
           jq -e '.choices[0].message.content | contains("PROXY_OK")' <<< "$response" > /dev/null
       - name: Run agent
+        if: ${{ !inputs.verify_only }}
         uses: pullfrog/pullfrog@3c58d31073422cc1b9573f58b5dbadb7a4914715 # v0.1.123
         with:
           prompt: ${{ inputs.prompt }}
           model: openai-compatible/byok
           effort: ${{ vars.PULLFROG_EFFORT }}
         env:
-          OPENAI_COMPATIBLE_API_KEY: ${{ secrets.CLIPROXY_API_KEY }}
+          OPENAI_COMPATIBLE_API_KEY: ${{ steps.teleproxy.outputs.token }}
           OPENAI_COMPATIBLE_CONTEXT: 921000
           OPENAI_COMPATIBLE_MAX_OUTPUT: 128000
-          OPENAI_COMPATIBLE_HEADERS: |
-            CF-Access-Client-Id: ${{ secrets.CLIPROXY_CF_ACCESS_CLIENT_ID }}
-            CF-Access-Client-Secret: ${{ secrets.CLIPROXY_CF_ACCESS_CLIENT_SECRET }}
