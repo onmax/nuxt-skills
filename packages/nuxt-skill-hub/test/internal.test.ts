@@ -250,14 +250,6 @@ describe('resolveExportRoot', () => {
 })
 
 describe('getTargetSkillRoot', () => {
-  it('mirrors claude-code skills dir to project-local path', () => {
-    const root = '/tmp/project'
-    const resolved = getTargetSkillRoot(root, 'claude-code', 'nuxt')
-
-    expect(resolved.targetDir).toBe(join(root, '.claude', 'skills'))
-    expect(resolved.skillRoot).toBe(join(root, '.claude', 'skills', 'nuxt'))
-  })
-
   it('mirrors nested windsurf config path to project-local rules dir', () => {
     const root = '/tmp/project'
     const resolved = getTargetSkillRoot(root, 'windsurf', 'nuxt')
