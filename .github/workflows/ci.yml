@@ -25,7 +25,7 @@ jobs:
           cache: pnpm
 
       - run: node --test scripts/nuxt-module-registry.test.mjs
-      - run: pnpm install
+      - run: pnpm --filter nuxt-skills... install --frozen-lockfile
       - run: pnpm lint --fix
       - run: pnpm typecheck
       - run: pnpm check:links
@@ -49,7 +49,7 @@ jobs:
           node-version: '24'
           cache: pnpm
 
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter nuxt-skill-hub... install --frozen-lockfile
       - run: pnpm --filter nuxt-skill-hub dev:prepare
       - run: pnpm --filter nuxt-skill-hub typecheck
       - run: pnpm --filter nuxt-skill-hub test
